@@ -1,0 +1,37 @@
+# Python and editor state
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+build/
+.ruff_cache/
+.pytest_cache/
+.DS_Store
+.vscode/
+.idea/
+
+# Local credentials and settings
+.env*
+*.key
+*.pem
+*.p12
+.netrc
+cookies*
+config.toml
+*.log
+
+# Inputs, processed media and VM records
+capture/
+output/
+*.part
+*.webm
+*.mov
+*.mp4
+*.mkv
+*.y4m
+*.wav
+*.m4a
+*.json.gz
+*.jsonl*
+replay.html
