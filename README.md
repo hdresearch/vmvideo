@@ -4,6 +4,28 @@
 
 The [Ninajirachi edit](#the-ninajirachi-edit) used 100 × 72 pixels across 160 frames. That's **1,152,000 launches** for about 14 seconds of playback.
 
+## Bad Apple!! Bench
+
+Watch Vers, E2B, Modal, Daytona and Fly.io race through the same 20 seconds of [Bad Apple!!](https://www.youtube.com/watch?v=0n3jW9vlH70) with one fresh sandbox per changed pixel. **Vers replays a measured capture. The other four lanes are projections from recent [Rally samples](https://burst.vers.sh/rally/).**
+
+With [uv](https://docs.astral.sh/uv/) and Git installed, run this from any directory.
+
+```sh
+uvx --from git+https://github.com/hdresearch/vmvideo bad-apple-bench --open
+```
+
+From a checkout, run `uv run bad-apple-bench --open`. The command reads two public files and writes `bad-apple-bench.html`. It launches no VMs and needs no API key, FFmpeg or Playwright browser download. Omit `--open` to generate the report on a server. Use `-o race.html` to choose a filename.
+
+The clock stops at the Vers finish. **Full race** plays the whole timeline at 1,024×. Scrub to compare completed frames or select **Save data** to export the sample timestamps, per-frame launch counts, durations and model settings as JSON. A saved report works offline. Run the command again for a new snapshot.
+
+### How the race works
+
+- **Workload.** The [public replay](https://burst.vers.sh/bad-apple/) contains 361,643 changed pixels across 300 frames at 96 × 72 and 15 fps. The [reader](src/vmvideo/bench.py) checks its SHA-256 fingerprint and reconstructs each frame from RGB receipts. All five lanes display those same pixels.
+- **Recorded time.** Vers took 43.409 seconds of frame work on two hosts with 56 workers near the router. This includes scheduling, guest execution, round trips and teardown. Preparation, encoding, audio and the end card are excluded.
+- **Projected time.** The [Rally feed](https://burst.vers.sh/rally/fighters) exposes up to six recent samples per provider. Each sample measures time from requesting a new sandbox to receiving the first Python result. For each changed pixel the model draws a successful sample with replacement, using Python's `Random(1)` per lane. The next free worker takes the job. All 56 workers must finish before the next frame begins. Empty frames take zero projected time. A lane without a successful sample in the last ten minutes is marked unavailable.
+
+These single-request samples come from provider APIs. The model assumes they hold at 56-way concurrency and adds no cost for contention, quotas, failed calls or cleanup. The projections do not measure sustained provider throughput. [Inspect the model](src/vmvideo/bench.py) and [the player](src/vmvideo/bench.html).
+
 ## Start with a local plan
 
 Use macOS or Linux, [uv](https://docs.astral.sh/uv/), Python 3.11+, and FFmpeg with ffprobe and libx264. Google Chrome handles the final render. For video URLs, install yt-dlp as well.
@@ -107,4 +129,4 @@ The API key is read at runtime and removed from the environment before starting 
 uv run python -m unittest discover -s tests -v
 ```
 
-The tests execute the guest arithmetic locally and simulate the Burst HTTP responses. They require no account and launch no VMs.
+The tests execute the guest arithmetic locally, simulate HTTP responses and exercise the race scheduler with synthetic traces. They require no account and launch no VMs.

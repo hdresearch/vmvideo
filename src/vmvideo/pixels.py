@@ -2,6 +2,7 @@
 
 import concurrent.futures
 import secrets
+import struct
 import time
 from collections import deque
 from dataclasses import dataclass
@@ -9,6 +10,9 @@ from fractions import Fraction
 
 import httpx
 import numpy as np
+
+# RGB, host, summon/execution/teardown/round-trip microseconds, row-major cell.
+PIXEL = struct.Struct("<3sB4IH")
 
 # The occupied centers of the 8-unit grid in vers.svg.
 MARK = (

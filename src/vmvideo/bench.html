@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Bad Apple!! Bench · Vers</title>
+<link rel="icon" href="data:,">
+<style>
+:root{--bg:#0c0d0e;--paper:#f7f6f0;--dim:#a7a9ad;--line:#303235;--gold:#f6d000;--mono:ui-monospace,'SF Mono',Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--paper);font:15px/1.45 -apple-system,BlinkMacSystemFont,'Helvetica Neue',Arial,sans-serif;font-variant-numeric:tabular-nums}
+button,select{cursor:pointer;color:inherit;background:transparent;font:inherit;border:none;padding:0}
+a{text-decoration:none;color:inherit}
+a:hover,summary:hover,button:hover{color:var(--gold)}
+:focus-visible{outline:2px solid var(--gold);outline-offset:4px}
+h1,h2,p{margin:0}
+main{max-width:1620px;padding:0 clamp(20px,4vw,76px);margin:auto}
+nav,header,.row,.lane-head,.info,.controls,.clock,.facts,.actions,footer{display:flex;align-items:center}
+nav{height:74px;gap:22px;border-bottom:1px solid var(--line);font-size:14px;color:#d2d2d0}
+nav img{width:80px;display:block}
+nav .product{padding-left:18px;border-left:1px solid #545454;font-size:16px;color:var(--paper);font-weight:550;letter-spacing:-.04em}
+.push{margin-left:auto}
+header{padding:clamp(28px,4.4vh,68px) 0 24px;gap:16px;align-items:flex-end}
+h1{font-size:clamp(41px,4.25vw,72px);font-weight:640;line-height:1;letter-spacing:-.062em}
+h1 em{font-weight:450;color:var(--dim);font-style:normal}
+.apple{width:1.02em;height:1.02em;vertical-align:-.045em;margin-right:.25em}
+header p{color:#c2c4c7;letter-spacing:-.018em;margin:13px 0 0;font-size:clamp(15px,1.35vw,20px)}
+.clock{flex-direction:column;align-items:flex-end;gap:6px}
+.label,.kind,.facts,.time,.stamp{font:500 11px/1.4 var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--dim)}
+#clock{font:500 clamp(23px,2.45vw,38px)/1 var(--mono);letter-spacing:-.06em;white-space:nowrap}
+#clock small{font-size:.7em;color:var(--dim)}
+.facts{gap:13px;letter-spacing:.04em;flex-wrap:wrap;margin-bottom:17px}
+.facts i{height:3px;width:3px;background:#666;border-radius:50%}
+#lanes{display:grid;grid-template-columns:repeat(5,1fr);gap:clamp(8px,1.05vw,20px)}
+article{background:#17181a;border:1px solid #323336;min-width:0;border-radius:12px;overflow:hidden;--pad:clamp(10px,1.05vw,18px)}
+article:first-child{background:#1c1b14;border-color:#685c26}
+.lane-head{padding:var(--pad);gap:7px}
+.lane-head i{width:9px;height:9px;border-radius:2px;background:var(--color)}
+h2{font-size:clamp(16px,1.42vw,23px);font-weight:590;letter-spacing:-.04em;line-height:1.12}
+.kind{font-size:clamp(9px,.75vw,12px);letter-spacing:.04em}
+article:first-child .kind{color:var(--gold)}
+.screen{position:relative;background:#000;aspect-ratio:4/3}
+canvas{display:block;width:100%;height:100%;image-rendering:pixelated}
+.screen:after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(#10101030 1px,transparent 1px);background-size:100% calc(100% / 72)}
+.badge{position:absolute;z-index:1;bottom:8px;left:9px;background:#101113e8;padding:4px 7px;border-radius:4px;font:11px var(--mono);color:var(--color)}
+.info{padding:var(--pad);align-items:stretch;flex-direction:column}
+.row{justify-content:space-between;gap:6px}
+.frame,.percent{font:500 clamp(11px,.98vw,15px) var(--mono);letter-spacing:-.03em}
+.frame span{color:var(--dim)}
+.percent{color:var(--color)}
+.track{margin:10px 0 17px;width:100%;height:5px;overflow:hidden;background:#323338;border-radius:2px}
+.track div{background:var(--color);height:100%;transform-origin:left}
+.finish{display:flex;justify-content:space-between;align-items:baseline;gap:4px;white-space:nowrap}
+.finish b{font:500 clamp(13px,1.16vw,19px) var(--mono);letter-spacing:-.035em}
+.finish span{font-size:12px;color:var(--dim)}
+.controls{border-bottom:1px solid var(--line);padding:24px 0;gap:16px}
+.controls svg{width:21px;display:block;fill:currentColor}
+#play{display:flex;align-items:center;justify-content:center;width:43px;height:43px;flex-shrink:0;border-radius:50%;background:var(--gold);color:#101010}
+#play:hover{background:#ffe869}
+#play.running .triangle,#play:not(.running) .bars{display:none}
+#restart{color:var(--dim)}
+#restart:hover{color:white}
+.scrub{flex:1;display:flex;gap:14px;align-items:center}
+#seek{cursor:pointer;flex:1;min-width:32px;height:28px;accent-color:var(--gold);margin:0}
+.time{font-size:12px;letter-spacing:0}
+select,.action{border:1px solid #3d3f44;border-radius:7px;padding:8px 12px;background:#18191b;font-size:14px}
+select{padding-inline:8px}
+.action.active{color:var(--gold);border-color:#796c30}
+.actions{gap:10px}
+.details{padding-top:22px;color:#b6b8bd;font-size:14px;line-height:1.6;display:grid;grid-template-columns:1fr auto;gap:12px}
+.details p{max-width:95ch}
+strong{color:#f1f1ee;font-weight:540}
+details{margin:15px 0}
+summary{cursor:pointer;font-weight:540;width:fit-content}
+details p,table{color:#c5c7ca;font-size:14px;max-width:110ch;margin:13px 0}
+.scroll{overflow-x:auto}
+table{font-family:var(--mono);font-size:12px;border-collapse:collapse;white-space:nowrap;text-align:left;width:100%}
+th,td{padding:8px 14px 8px 0;border-bottom:1px solid var(--line)}
+footer{border-top:1px solid var(--line);margin-top:25px;padding:19px 0 25px;justify-content:space-between;color:var(--dim);font-size:13px;gap:10px}
+.stamp{text-transform:none;letter-spacing:0}
+#problem{color:#ffac95}
+@media(max-width:1100px) and (min-width:861px){
+ .lane-head{flex-wrap:wrap;column-gap:6px}.kind{margin-left:auto;font-size:9px}.finish{align-items:flex-start;flex-direction:column}.finish b{font-size:16px}
+}
+@media(max-width:860px){
+ main{max-width:680px;padding:0 18px}
+ nav{height:54px;gap:14px;font-size:12px}nav img{width:59px}nav .product{font-size:14px;padding-left:12px}
+ header{padding:23px 0 14px;display:block}header p{margin-top:8px;font-size:14px}
+ h1{font-size:clamp(30px,8.7vw,47px)}.clock{margin-top:14px;align-items:center;flex-direction:row;justify-content:space-between}
+ .facts{font-size:10px;gap:7px;margin-bottom:12px;letter-spacing:0}
+ #lanes{grid-template-columns:1fr;gap:7px}
+ article{display:grid;grid-template-columns:auto 1fr;background:#17181a;border-radius:8px}
+ .screen{grid-area:1/1/3/2;width:clamp(91px,26vw,138px);align-self:center}
+ .lane-head{padding:8px 12px 0;gap:6px}.lane-head i{width:7px;height:7px}
+ .kind{font-size:10px}h2{font-size:17px}
+ .info{justify-content:center;padding:5px 12px 8px}.track{margin:5px 0;height:3px}
+ .finish b{font-size:12px}.finish span{font-size:11px}.badge{font-size:9px;bottom:4px;left:4px}
+ .controls{padding:14px 0;display:grid;grid-template-columns:auto auto 1fr;gap:9px 13px}
+ .actions{grid-column:1/-1;display:grid;grid-template-columns:1fr auto auto;gap:8px}
+ .action,select{padding:7px 8px;font-size:13px}
+ #play{width:36px;height:36px}.time{font-size:11px}.scrub{gap:10px}
+ .details{font-size:13px;grid-template-columns:auto;padding-top:14px}
+ #export{justify-self:start}footer{align-items:start;flex-direction:column}
+}
+@media(max-width:385px){nav .product{display:none}.facts{font-size:9px;gap:5px}.actions{gap:4px}.action,select{font-size:12px;padding:7px 5px}}
+</style>
+<main>
+<nav>
+ <a href="https://burst.vers.sh/"><img src="data:image/svg+xml;base64,VERS_LOGO" alt="Vers"></a>
+ <a class="product" href="https://github.com/hdresearch/vmvideo">vmvideo</a>
+ <a class="push" href="https://burst.vers.sh/bad-apple/">Inspect pixels ↗</a>
+ <a href="https://github.com/hdresearch/vmvideo/blob/main/src/vmvideo/bench.py">Source ↗</a>
+</nav>
+<header>
+ <div>
+ <h1><svg aria-hidden="true" viewBox="0 0 18 18" class="apple" shape-rendering="crispEdges"><path fill="#a5c36b" d="M10 2h2V1h4v2h-2v1h-4Z"/><path fill="#e7bc7a" d="M6 0h2v2h2v4H8V3H6Z"/><path fill="#f45752" d="M4 4h3v1h4V4h3v1h2v2h1v6h-2v3h-2v1h-3v-1H8v1H5v-1H3v-3H1V7h1V5h2Z"/><path fill="#c73540" d="M15 10h2v3h-2v3h-2v1h-3v-1H8v1H5v-1H3v-2h9v-1h2v-2h1Z"/><path fill="#ffddd0" d="M4 7h2v2H4v3H3V8h1Z"/></svg>Bad Apple!! <em>Bench</em></h1>
+ <p>One fresh sandbox per changed pixel. How long to render 20 seconds?</p>
+ </div>
+ <div class="clock push"><span class="label">Race clock</span><output id="clock">00:00:00</output></div>
+</header>
+<div class="facts">96 × 72 <i></i> 300 frames <i></i> 361,643 launches <i></i> 56 workers</div>
+<p id="problem" role="alert"></p>
+<div id="lanes"></div>
+<template id="lane">
+ <article>
+  <div class="lane-head"><i></i><h2></h2><span class="kind push"></span></div>
+  <div class="screen"><canvas width="96" height="72"></canvas><span class="badge" hidden></span></div>
+  <div class="info">
+   <div class="row"><div class="frame"><b></b><span> / 300 frames</span></div><span class="percent"></span></div>
+   <div class="track"><div></div></div>
+   <div class="finish"><span>Finish</span><b></b></div>
+  </div>
+ </article>
+</template>
+<div class="controls">
+ <button id="play" aria-label="Play"><svg viewBox="0 0 24 24"><path class="triangle" d="M6 3l15 9-15 9Z"/><path class="bars" d="M5 3h5v18H5zM14 3h5v18h-5z"/></svg></button>
+ <button id="restart" aria-label="Restart"><svg viewBox="0 0 24 24"><path d="M3 3v7h7L7 7a7 7 0 1 1-1.9 7H3a9 9 0 1 0 2.6-8.4Z"/></svg></button>
+ <div class="scrub"><input id="seek" type="range" aria-label="Race time" min="0" step="any" value="0"><span class="time" id="end"></span></div>
+ <div class="actions">
+  <select id="speed" aria-label="Playback speed">
+   <option value="1">1×</option><option value="4">4×</option><option value="16">16×</option>
+   <option value="64">64×</option><option value="256">256×</option><option value="1024">1,024×</option><option value="4096">4,096×</option>
+  </select>
+  <button class="action" id="finish">Vers finish</button>
+  <button class="action" id="full">Full race →</button>
+ </div>
+</div>
+<div class="details">
+ <p><strong>Vers</strong> replays the recorded render. <strong>Other lanes are projections</strong> from Rally’s recent sandbox start and first Python response times. All lanes show the same pixels. The clip opens on black.</p>
+ <button class="action" id="export">↓ Save data</button>
+</div>
+<details>
+ <summary>Timing samples and race rules</summary>
+ <p>The clock adds each frame’s work time. Vers used 56 workers near the router and two hosts. Its recorded times include scheduling, guest execution, round trips and teardown. Encoding, the soundtrack and the logo are outside the race. The badge on each screen shows seconds of video completed at 15 fps.</p>
+ <p>Each projected pixel draws one successful <a href="https://burst.vers.sh/rally/">Rally</a> measurement with replacement. Each job goes to the next free worker. A frame appears when its last job finishes. Unchanged frames need no new launches.</p>
+ <p>Rally measures creation through the first Python print over the provider API. It does not measure these providers rendering video under load. The model assumes 56 independent workers without additional contention, quotas, failures or teardown time. The results cannot establish sustained provider throughput.</p>
+ <div class="scroll"><table><thead><tr><th>Provider</th><th>Samples</th><th>Cold times in ms · newest first</th></tr></thead><tbody id="probes"></tbody></table></div>
+ <p>Each lane uses the available successful samples from the last ten minutes at report generation. Save the data for the individual timestamps, fixed seed, launch counts and frame durations.</p>
+</details>
+<footer><span class="stamp" id="stamp"></span><a href="https://www.youtube.com/watch?v=0n3jW9vlH70">Bad Apple!! · Alstroemeria Records feat. nomico ↗</a></footer>
+</main>
+<script>
+'use strict';
+const race=RACE_DATA;
+const $=id=>document.getElementById(id);
+const colors={vers:'#f6d000',e2b:'#ff8a3d',modal:'#70dfac',daytona:'#70acff',fly:'#c295ff'};
+const frames=race.changes.length;
+const versEnd=race.lanes[0].finish_ms, raceEnd=Math.max(...race.lanes.map(l=>l.finish_ms));
+const size=race.width*race.height*3;
+function duration(ms){
+  const sec=Math.floor(ms/1000);
+  return [Math.floor(sec/3600),Math.floor(sec/60)%60,sec%60].map(v=>String(v).padStart(2,'0')).join(':');
+}
+function laneView(lane,grids){
+  const card=$('lane').content.firstElementChild.cloneNode(true);
+  const get=selector=>card.querySelector(selector);
+  card.style.setProperty('--color',colors[lane.id]);
+  get('h2').textContent=lane.name;
+  get('.kind').textContent=lane.kind;
+  get('.finish b').textContent=lane.finish_ms?(lane.finish_ms<60000?(lane.finish_ms/1000).toFixed(3)+' s':duration(lane.finish_ms)):'—';
+  $('lanes').append(card);
+  if(lane.samples){
+    const row=$('probes').insertRow();
+    for(const value of [lane.name,lane.samples.length,lane.samples.map(s=>s.cold_ms).join(' · ')||'No fresh samples']){
+      row.insertCell().textContent=value;
+    }
+  }
+  const ctx=get('canvas').getContext('2d',{alpha:false});
+  const frame=ctx.createImageData(race.width,race.height);
+  const badge=get('.badge');
+  if(!lane.finish_ms){
+    get('.track div').hidden=true;
+    get('.frame').textContent='No fresh samples';
+    return ()=>{};
+  }
+  let sum=0,previous=-1;
+  const ends=lane.frame_ms.map(t=>sum+=t);
+  ends[frames-1]=lane.finish_ms;
+  return ms=>{
+    let done=0;
+    while(done<frames && ends[done]<=ms)done++;
+    if(done===previous)return;
+    previous=done;
+    if(done){
+      for(let i=0,k=(done-1)*size;i<frame.data.length;i+=4,k+=3){
+        frame.data[i]=grids[k];frame.data[i+1]=grids[k+1];frame.data[i+2]=grids[k+2];frame.data[i+3]=255;
+      }
+      ctx.putImageData(frame,0,0);
+    }else ctx.clearRect(0,0,race.width,race.height);
+    get('.frame b').textContent=done;
+    get('.percent').textContent=(done/frames*100).toFixed(1)+'%';
+    get('.track div').style.transform='scaleX('+done/frames+')';
+    badge.hidden=false;
+    badge.textContent=done===frames?'FINISHED':(done/race.fps).toFixed(2)+' s';
+  };
+}
+async function setup(){
+  const packed=Uint8Array.from(atob('GRID_DATA'),c=>c.charCodeAt(0));
+  const stream=new Blob([packed]).stream().pipeThrough(new DecompressionStream('gzip'));
+  const grids=new Uint8Array(await new Response(stream).arrayBuffer());
+  if(grids.length!==frames*size)throw Error('Incomplete replay');
+  const draw=race.lanes.map(l=>laneView(l,grids));
+  let limit=versEnd,elapsed=0,raf=0,last=0;
+  function show(t){
+    elapsed=Math.max(0,Math.min(limit,t));
+    for(const fn of draw)fn(elapsed);
+    const rounded=Math.round(elapsed);
+    $('clock').innerHTML=duration(rounded)+'<small>.'+String(rounded%1000).padStart(3,'0')+'</small>';
+    $('seek').value=elapsed;
+    $('seek').setAttribute('aria-valuetext',duration(elapsed));
+    $('finish').classList.toggle('active',elapsed===versEnd);
+  }
+  function pause(){
+    cancelAnimationFrame(raf);raf=0;
+    $('play').classList.remove('running');
+    $('play').setAttribute('aria-label',elapsed===limit?'Replay':'Play');
+  }
+  function tick(now){
+    show(elapsed+Math.max(0,now-last)*Number($('speed').value));
+    last=now;
+    if(elapsed>=limit)pause();else raf=requestAnimationFrame(tick);
+  }
+  function play(){
+    if(raf)return;
+    if(elapsed===limit)show(0);
+    $('play').classList.add('running');
+    $('play').setAttribute('aria-label','Pause');
+    last=performance.now();raf=requestAnimationFrame(tick);
+  }
+  function windowMode(full){
+    limit=full?raceEnd:versEnd;
+    $('seek').max=limit;
+    $('end').textContent=duration(limit);
+    $('speed').value=full?'1024':'1';
+    $('full').textContent=full?'Short race ←':'Full race →';
+    $('full').hidden=raceEnd===versEnd;
+  }
+  $('play').onclick=()=>raf?pause():play();
+  $('restart').onclick=()=>{show(0);last=performance.now();play()};
+  $('finish').onclick=()=>{windowMode(false);show(versEnd);pause()};
+  $('full').onclick=()=>{pause();windowMode(limit===versEnd);show(0);play()};
+  $('seek').oninput=()=>{show(Number($('seek').value));pause()};
+  $('speed').onchange=()=>{last=performance.now()};
+  $('stamp').textContent='Rally snapshot · '+new Date(race.as_of*1000).toISOString().slice(0,19).replace('T',' ')+' UTC';
+  $('export').onclick=()=>{
+    const link=document.createElement('a');
+    link.href=URL.createObjectURL(new Blob([JSON.stringify(race,null,2)],{type:'application/json'}));
+    link.download='bad-apple-bench.json';link.click();
+    setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+  };
+  document.addEventListener('keydown',e=>{
+    if(e.code==='Space' && e.target===document.body){e.preventDefault();$('play').click()}
+  });
+  windowMode(false);
+  if(matchMedia('(prefers-reduced-motion: reduce)').matches){show(versEnd);pause()}
+  else{show(0);play()}
+}
+const ready=setup().catch(()=>{$('problem').textContent='Could not read this replay. Open it in a current browser with gzip decompression support.'});
+</script>
+</html>

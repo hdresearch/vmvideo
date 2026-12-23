@@ -9,7 +9,6 @@ import math
 import os
 import re
 import shutil
-import struct
 import subprocess as sp
 import sys
 import tempfile
@@ -22,13 +21,11 @@ import numpy as np
 from playwright.sync_api import Error as BrowserError
 from playwright.sync_api import sync_playwright
 
-from .pixels import MARK, capture, plan, read_clip
+from .pixels import MARK, PIXEL, capture, plan, read_clip
 
 ROOT = Path(__file__).resolve().parent
 MOVIES = Path.home() / "Movies/Vers-Matrix"
 BT709 = ["-colorspace", "bt709", "-color_trc", "bt709", "-color_primaries", "bt709"]
-# RGB, host, summon/execution/teardown/round-trip microseconds, row-major cell.
-PIXEL = struct.Struct("<3sB4IH")
 
 
 def seconds(text):

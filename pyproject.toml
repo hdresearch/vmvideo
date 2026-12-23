@@ -1,6 +1,6 @@
 [project]
 name = "vmvideo"
-version = "0.2.0"
+version = "0.3.0"
 description = "Turn a video into a grid of colors computed by fresh Linux microVMs"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -11,6 +11,7 @@ dependencies = [
 ]
 
 [project.scripts]
+bad-apple-bench = "vmvideo.bench:main"
 vmvideo = "vmvideo.cli:main"
 
 [build-system]
