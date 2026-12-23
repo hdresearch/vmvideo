@@ -22,13 +22,13 @@ import numpy as np
 from playwright.sync_api import Error as BrowserError
 from playwright.sync_api import sync_playwright
 
-from .pixels import capture, read_clip
+from .pixels import MARK, capture, plan, read_clip
 
 ROOT = Path(__file__).resolve().parent
 MOVIES = Path.home() / "Movies/Vers-Matrix"
 BT709 = ["-colorspace", "bt709", "-color_trc", "bt709", "-color_primaries", "bt709"]
-# RGB, host index, then summon, execution, teardown and round-trip microseconds.
-PIXEL = struct.Struct("<3sB4I")
+# RGB, host, summon/execution/teardown/round-trip microseconds, row-major cell.
+PIXEL = struct.Struct("<3sB4IH")
 
 
 def seconds(text):
@@ -143,13 +143,17 @@ def prepare(args, folder):
         crop = (
             ("crop=" + ":".join(map(str, args.crop)) + ":exact=1,") if args.crop else ""
         )
-        # Both views sample the same frame before any change in resolution.
+        # The reference track is the playback clock. Keep the soundtrack going
+        # under the ending, but never sample the extra video as input pixels.
+        count = round(args.duration * args.fps)
+        logo_frames = round(Fraction(13, 5) * args.fps)
         filters = (
-            f"[0:{stream}]{crop}fps={args.fps}:start_time=0,split[p][v];"
+            f"[0:{stream}]{crop}fps={args.fps}:start_time=0,trim=end_frame={count},split[p][v];"
             f"[p]scale={w}:{h}:flags=area:out_color_matrix=bt709:out_range=tv,"
             "setsar=1,format=yuv444p[planes];"
             f"[v]scale={max(2, round(360 * w / args.size) * 2)}:{max(2, round(360 * h / args.size) * 2)}:"
-            "flags=lanczos:out_color_matrix=bt709:out_range=tv,setsar=1,format=yuv420p[view]"
+            "flags=lanczos:out_color_matrix=bt709:out_range=tv,setsar=1,format=yuv420p,"
+            f"tpad=stop={logo_frames}:stop_mode=add[view]"
         )
         inputs = [
             "ffmpeg",
@@ -159,7 +163,7 @@ def prepare(args, folder):
             "-ss",
             str(args.start),
             "-t",
-            str(args.duration),
+            str(float((count + logo_frames) / args.fps)),
             "-i",
             source,
         ]
@@ -196,7 +200,9 @@ def prepare(args, folder):
         raise ValueError("no video at the selected time")
     summary = {
         "title": title,
-        "count": int(media["streams"][0]["nb_frames"]),
+        "count": int(media["streams"][0]["nb_frames"]) - logo_frames,
+        "logo_frames": logo_frames,
+        "changed_pixels": args.changed_pixels,
         "artist": artist or f"{float(args.fps):g} fps  ·  RGB",
         "audio": any(s["codec_type"] == "audio" for s in media["streams"]),
     }
@@ -205,7 +211,8 @@ def prepare(args, folder):
 
 
 def live_frames(frames, first, workers, rate, key):
-    if first == len(frames):
+    if not any(len(f.cells) for f in frames[first:]):
+        yield from capture(None, frames, first, workers, rate)
         return
     if not key or not key.isascii() or not key.isprintable() or " " in key:
         raise ValueError("set VERS_API_KEY in your environment to launch VMs")
@@ -223,42 +230,38 @@ def data_uri(path, mime):
     return f"data:{mime};base64," + base64.b64encode(path.read_bytes()).decode("ascii")
 
 
-def pack(frame, index, data, hosts):
+def pack(frame, index, planned, hosts):
     """Bind each stored color to its frame, coordinate and guest receipt."""
-    n = len(data) // 3
+    n = len(planned.cells)
     if (
         frame["frame"] != index
         or len(frame["pixels"]) != n
-        or not re.fullmatch("rgb-[0-9a-f]+", frame["run"])
+        or not re.fullmatch(f"{planned.kind}-[0-9a-f]+", frame["run"])
         or not math.isfinite(frame["work_ms"])
-        or frame["work_ms"] <= 0
+        or (frame["work_ms"] <= 0 if n else frame["work_ms"] != 0)
     ):
         raise ValueError(f"invalid capture frame {index}")
-    planes = np.frombuffer(data, np.uint8).reshape(3, -1).astype(np.int32)
-    matrix = np.array([[298, 0, 459], [298, -55, -136], [298, 541, 0]])
-    expected = (
-        ((matrix @ (planes - [[16], [128], [128]]) + 128) // 256)
-        .clip(0, 255)
-        .astype(np.uint8)
-        .T
-    )
+    if not n:
+        return b""
+    expected = planned.colors()
     records = bytearray()
-    for cell, p in enumerate(frame["pixels"]):
+    for cell, p in zip(planned.cells, frame["pixels"], strict=True):
         token = f"{frame['run']}-{index}-{cell}"
         rgb = bytes.fromhex(p["rgb"])
         times = [p[k] for k in ("summon_us", "exec_us", "vanish_us", "latency_us")]
         if (
             p["session_id"] != token
-            or rgb != expected[cell].tobytes()
+            or rgb != bytes(expected[cell])
             or not isinstance(p["backend_id"], str)
             or not p["backend_id"]
             or any(type(t) is not int or not 0 < t <= 0xFFFFFFFF for t in times)
         ):
-            raise ValueError(f"bad RGB launch {token}")
+            raise ValueError(f"bad {planned.kind.upper()} launch {token}")
         host = hosts.setdefault(p["backend_id"], len(hosts))
         if host > 255:
             raise ValueError("a replay can contain at most 256 distinct backends")
-        records.extend(PIXEL.pack(rgb, host, *times))
+        returned_cell = int(p["session_id"].rsplit("-", 1)[1])
+        records.extend(PIXEL.pack(rgb, host, *times, returned_cell))
     return records
 
 
@@ -278,7 +281,7 @@ def collect(folder, frames, first, stream):
     hosts, summary = {}, []
     # Check every saved frame before the first new request.
     with closing(stream):
-        for i, planes in enumerate(frames):
+        for i, planned in enumerate(frames):
             file = folder / f"{i:06d}.json.gz"
             if i < first:
                 frame = json.loads(gzip.decompress(file.read_bytes()))
@@ -286,8 +289,14 @@ def collect(folder, frames, first, stream):
                 frame = next(stream, None)
                 if frame is None:
                     raise ValueError(f"missing frame {i}")
-            packed.extend(pack(frame, i, planes, hosts))
-            summary.append({"run": frame["run"], "work": frame["work_ms"]})
+            packed.extend(pack(frame, i, planned, hosts))
+            summary.append(
+                {
+                    "run": frame["run"],
+                    "work": frame["work_ms"],
+                    "end": len(packed) // PIXEL.size,
+                }
+            )
             if i >= first:
                 tmp = file.with_suffix(".part")
                 line = json.dumps(frame, separators=(",", ":")).encode()
@@ -301,16 +310,18 @@ def collect(folder, frames, first, stream):
             raise ValueError("unexpected extra capture frames")
     total = len(packed) // PIXEL.size
     elapsed = sum(f["work"] for f in summary)
-    times = np.ndarray(
-        total, dtype="<u4", buffer=packed, offset=4, strides=(PIXEL.size,)
+    times = (
+        np.ndarray(total, dtype="<u4", buffer=packed, offset=4, strides=(PIXEL.size,))
+        if total
+        else None
     )
     return {
         "hosts": list(hosts),
         "frames": summary,
         "total": total,
         "elapsed": elapsed,
-        "median": float(np.median(times)),
-        "rate": total * 1000 / elapsed,
+        "median": float(np.median(times)) if total else None,
+        "rate": total * 1000 / elapsed if total else 0,
         "receipts": base64.b64encode(gzip.compress(packed, 2, mtime=0)).decode(),
     }
 
@@ -340,6 +351,7 @@ def replay(folder, clip, w, h, fps, frames, first, stream):
         **clip,
         "width": w,
         "height": h,
+        "logo": {"start": clip["count"], "width": len(MARK[0]), "height": len(MARK)},
         "fps": float(fps),
         "count": count,
         "wave": wave,
@@ -359,7 +371,30 @@ def replay(folder, clip, w, h, fps, frames, first, stream):
     )
 
 
-def encoder(folder, dest, fps, rect):
+def wall_rect(page):
+    box = page.locator("#wall").bounding_box()
+    return tuple(2 * round(box[k] / 2) for k in ("width", "height", "x", "y"))
+
+
+def grid_filter(page, fps, count):
+    """Crop the same guest canvas for both shots, keeping the grid's aspect ratio."""
+    width, height, x, y = wall_rect(page)
+    video = f"crop={width}:{height}:{x}:{y}"
+    cut = page.evaluate("logo.start")
+    if cut == count:
+        return video
+    page.evaluate("render(logo.start,logo.start/fps)")
+    w, h, left, top = wall_rect(page)
+    return (
+        f"split[body][mark];[body]trim=end_frame={cut},{video}[v];"
+        f"[mark]trim=start_frame={cut},setpts=PTS-STARTPTS,crop={w}:{h}:{left}:{top},"
+        f"scale={round(width * 0.8)}:{round(height * 0.8)}:force_original_aspect_ratio=decrease:flags=neighbor,"
+        f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2:color=0x08090b,setsar=1[l];"
+        f"[v][l]concat=n=2:v=1:a=0,setpts=N/(({fps})*TB)"
+    )
+
+
+def encoder(folder, dest, fps, grid_view):
     cmd = ["ffmpeg", "-nostdin", "-loglevel", "error", "-framerate", str(fps)]
     cmd += ["-f", "image2pipe", "-c:v", "png", "-i", "pipe:0", "-i"] + [
         folder / "source.mp4"
@@ -377,7 +412,7 @@ def encoder(folder, dest, fps, rect):
     for name, vf, quality in [
         ("matrix-4k", "scale=iw:ih", 15),
         ("matrix", "scale=1920:1080:flags=lanczos", 17),
-        ("grid", f"crop={rect},scale=iw:ih", 15),
+        ("grid", f"{grid_view},scale=iw:ih", 15),
     ]:
         cmd += ["-map", "0:v", "-map", "1:a?", "-vf"] + [
             vf + ":out_color_matrix=bt709:out_range=tv"
@@ -403,9 +438,7 @@ def export(browser, folder, dest, fps, count):
     page.goto((dest / "replay.html").as_uri())
     page.evaluate("ready")
     page.add_style_tag(content="#play,#hint{display:none}")
-    box = page.locator("#wall").bounding_box()
-    rect = ":".join(str(2 * round(box[k] / 2)) for k in ("width", "height", "x", "y"))
-    cmd = encoder(folder, dest, fps, rect)
+    cmd = encoder(folder, dest, fps, grid_filter(page, fps, count))
     with sp.Popen(cmd, stdin=sp.PIPE) as proc:
         with proc.stdin:
             for i in range(count):
@@ -432,18 +465,28 @@ def process(folder, args, key):
 
 def run_project(folder, clip, args, key):
     with (folder / "frames.y4m").open("rb") as f:
-        w, h, fps, frames = read_clip(f)
+        w, h, fps, source = read_clip(f)
     output = folder.parent
-    count = len(frames)
-    if count != clip["count"]:
+    if len(source) != clip["count"]:
         raise ValueError("mismatched reference and matrix frame counts")
+    changed = clip.get("changed_pixels", False)
+    if args.changed_pixels and not changed:
+        raise ValueError(
+            "this capture uses every pixel. Start a new capture to change modes"
+        )
+    frames = plan(source, changed, clip.get("logo_frames", 0))
+    count = len(frames)
     saved = saved_count(folder, count)
-    total = w * h * count
+    launches = [len(f.cells) for f in frames]
+    logo = sum(launches[len(source) :])
+    total = sum(launches)
+    mode = "changed pixels" if changed else "every pixel"
     print(
-        f"{clip['title']} · {w} × {h} · {count} frames at {float(fps):g} fps · {total:,} VMs"
+        f"{clip['title']} · {w} × {h} · {len(source)} frames at {float(fps):g} fps · {mode}\n"
+        f"{total - logo:,} video + {logo} logo = {total:,} VMs"
     )
     if saved < count:
-        remaining = (count - saved) * w * h
+        remaining = sum(launches[saved:])
         print(
             f"{remaining:,} launches left · at least {remaining / args.rate:.1f}s "
             f"at {args.rate:,} VM/s, plus encoding"
@@ -508,6 +551,11 @@ def run(key):
         "--output",
         type=Path,
         help="new output directory (default under ~/Movies/Vers-Matrix)",
+    )
+    parser.add_argument(
+        "--changed-pixels",
+        action="store_true",
+        help="launch only for pixels whose YUV samples changed, starting from black",
     )
     parser.add_argument(
         "--plan",

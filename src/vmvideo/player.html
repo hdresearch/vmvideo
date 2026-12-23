@@ -75,11 +75,35 @@ button:focus-visible,.wave:focus-within,#wall:focus-visible{outline:.12rem solid
 #stats{display:grid;grid-template-columns:auto auto;gap:.60rem;font-size:1.12rem}
 #stats dt{color:var(--muted)}
 #stats dd{text-align:right;font:1.06rem var(--mono)}
+.ending{position:relative}
+.ending .stage{grid-area:1/1/2/-1;position:relative;height:45rem;aspect-ratio:auto}
+.ending .grid{background:transparent;width:60.30702%;height:auto}
+.ending #wall{image-rendering:pixelated;filter:drop-shadow(0 0 .75rem #f6d00016)}
+.ending aside{grid-area:1/2;visibility:hidden}
+.ending .source{position:static}
+#tally{display:none}
+.ending #tally{position:absolute;top:76.5%;display:flex;align-items:center;gap:1.3rem;
+  color:var(--muted);font:500 .9rem/1.35 var(--mono);letter-spacing:.12em;text-transform:uppercase}
+#tally b{margin-left:.78rem;font-size:1.12rem;font-weight:500;color:var(--ink);letter-spacing:.005em;text-transform:none}
+#tally #extra{color:#f6d000}
+#tally i{background:#3b3d40;width:1px;height:1.23rem}
+.ending #inspector{visibility:visible;inset:auto 0 0;padding:1rem 1.5rem}
+.ending #session{position:absolute;left:50%;top:1.28rem;transform:translateX(-50%);margin:0}
+.ending #stats{display:flex;justify-content:space-between;margin-top:.65rem}
+.ending #stats div{display:grid;gap:.33rem}
+.ending #stats dd{text-align:left}
 [hidden]{display:none!important}
 @media(max-aspect-ratio:6/5){
   :root{font-size:2.06vw}
   main{width:48.54rem;padding:0 1.5rem}
   .content{display:contents}
+  .ending .stage{position:relative;aspect-ratio:25/18;height:auto}
+  .ending .grid{width:82%}
+  .ending aside:has(#inspector:not([hidden])) .source{grid-column:1/3;aspect-ratio:auto}
+  .ending aside:has(#inspector:not([hidden])) :is(#reference,.compute,.track,.metrics){display:none}
+  .ending #inspector{position:relative}
+  .ending #session{position:static;transform:none;margin:.6rem 0}
+  .ending #stats{display:grid;grid-template-columns:repeat(3,1fr)}
   main{display:flex;flex-direction:column}
   aside{order:3;display:grid;grid-template-columns:22rem 22rem;gap:0 1.5rem;padding-bottom:2rem}
   .source{grid-column:1;grid-row:1/4}
@@ -130,9 +154,11 @@ button:focus-visible,.wave:focus-within,#wall:focus-visible{outline:.12rem solid
   </header>
   <div class="content">
     <section class="stage"><div class="grid">
-      <canvas id="wall" tabindex="0" aria-label="Each pixel comes from a fresh VM. Select one to inspect it or use the arrow keys."></canvas>
-      <div id="outline" hidden></div><div id="hint">Select a pixel to inspect its VM</div>
-    </div></section>
+      <canvas id="wall" tabindex="0" aria-label="Select a pixel to inspect its source or use the arrow keys."></canvas>
+      <div id="outline" hidden></div><div id="hint">Select a pixel to inspect its source</div>
+    </div>
+    <div id="tally"><span>Logo<b id="extra"></b></span><i></i><span>Total<b id="grand"></b></span></div>
+    </section>
     <aside>
       <div class="source">
         <video id="reference" src="VIDEO_TRACK" preload="auto" playsinline loop aria-label="Source video"></video>
@@ -148,10 +174,10 @@ button:focus-visible,.wave:focus-within,#wall:focus-visible{outline:.12rem solid
       <section class="compute">
         <div class="label">Verified VM launches</div>
         <div class="count"><span id="launches"></span><span id="total"></span></div>
-        <p class="explain">One fresh VM per pixel, every frame.</p>
+        <p class="explain"></p>
       </section>
       <dl class="metrics">
-        <div><dt>VMs / frame</dt><dd id="perFrame"></dd></div>
+        <div><dt>VMs this frame</dt><dd id="perFrame"></dd></div>
         <div><dt>Capture rate</dt><dd><span id="rate"></span> <small>VM/s</small></dd></div>
         <div><dt>Median summon</dt><dd><span id="median"></span> <small>µs</small></dd></div>
       </dl>
@@ -165,7 +191,7 @@ button:focus-visible,.wave:focus-within,#wall:focus-visible{outline:.12rem solid
       <input id="scrub" type="range" min="0" step="1" value="0" aria-label="Frame">
     </div>
     <span class="time dim" id="length"></span>
-    <div class="frame"><span class="dim">FRAME </span><span id="index"></span></div>
+    <div class="frame"><span class="dim" id="frameLabel">FRAME </span><span id="index"></span></div>
   </footer>
 </main>
 
@@ -173,8 +199,8 @@ button:focus-visible,.wave:focus-within,#wall:focus-visible{outline:.12rem solid
 'use strict';
 const film = FILM_DATA;
 const $ = id => document.getElementById(id);
-const {width:W,height:H,frames,count,fps} = film;
-const pixels = W*H, stride=20, duration=count/fps;
+const {frames,count,fps,logo} = film;
+const stride=22, duration=count/fps;
 const media = $('reference'), wall=$('wall'), seek=$('scrub');
 const fmt = n => n.toLocaleString('en-US');
 function timecode(t) {
@@ -182,35 +208,73 @@ function timecode(t) {
   return String(Math.floor(cents/6000)).padStart(2,'0') + ':' + ((cents%6000)/100).toFixed(2).padStart(5,'0');
 }
 const board=wall.parentElement;
-const fit=Math.min(1/W,18/(25*H));
-board.style.width=100*fit*W+'%';
-board.style.height=100*fit*H*25/18+'%';
-const ctx = wall.getContext('2d',{alpha:false});
-wall.width=W*24;wall.height=H*24;
+const content=document.querySelector('.content');
+const ctx=wall.getContext('2d');
 const stamp = document.createElement('canvas');
-stamp.width=W;stamp.height=H;
+stamp.width=film.width;stamp.height=film.height;
 const source = stamp.getContext('2d');
-const image = source.createImageData(W,H);
 const grid = document.createElement('canvas');
-grid.width=wall.width;grid.height=wall.height;
+grid.width=film.width*24;grid.height=film.height*24;
 const mask = grid.getContext('2d');
 mask.fillStyle='#101114';
 mask.fillRect(0,0,grid.width,grid.height);
 mask.globalCompositeOperation='destination-out';
-for(let y=0;y<H;y++)for(let x=0;x<W;x++){
+for(let y=0;y<film.height;y++)for(let x=0;x<film.width;x++){
   mask.beginPath();
   mask.roundRect(x*24+1,y*24+1,22,22,2.5);
   mask.fill();
 }
 let raw, data, current=-1, selection=-1, clock;
+let W,H,image,latest,origin,ending;
+const firstRecord = i => i ? frames[i-1].end : 0;
 
+function setGrid(isLogo){
+  ending=isLogo;
+  const size=ending?logo:film;
+  W=size.width; H=size.height;
+  image=ctx.createImageData(W,H);
+  latest=new Int32Array(W*H);
+  origin=new Int32Array(W*H);
+  content.classList.toggle('ending',ending);
+  board.removeAttribute('style');
+  if(!ending){
+    const fit=Math.min(1/W,18/(25*H));
+    board.style.width=100*fit*W+'%';
+    board.style.height=100*fit*H*25/18+'%';
+  }
+  wall.width=ending?W:grid.width;
+  wall.height=ending?H:grid.height;
+  $('dimensions').textContent=W+' × '+H;
+  $('frameLabel').textContent=ending?'VIDEO ':'FRAME ';
+}
 function drawMatrix(frame){
-  let offset = frame*pixels*stride;
-  for(let px=0;px<4*pixels;px+=4,offset+=stride){
-    image.data[px]=raw[offset];
-    image.data[px+1]=raw[offset+1];
-    image.data[px+2]=raw[offset+2];
-    image.data[px+3]=255;
+  // A seek can skip changes, cross the cut or rewind. Never carry pixels
+  // between the two grids, even when they happen to have the same size.
+  let from=current+1;
+  if(ending!==(frame>=logo.start) || frame<current){
+    setGrid(frame>=logo.start);
+    origin.fill(-1);
+    if(!ending)for(let px=3;px<image.data.length;px+=4) image.data[px]=255;
+    from=ending?logo.start:0;
+  }
+  if(!ending && !film.changed_pixels)from=frame;
+  for(let i=from;i<=frame;i++){
+    for(let k=firstRecord(i);k<frames[i].end;k++){
+      const off=k*stride, cell=data.getUint16(off+20,true);
+      latest[cell]=off;
+      origin[cell]=i;
+      image.data[4*cell]=raw[off];
+      image.data[4*cell+1]=raw[off+1];
+      image.data[4*cell+2]=raw[off+2];
+      image.data[4*cell+3]=255;
+    }
+  }
+  current=frame;
+  if(ending){
+    ctx.putImageData(image,0,0);
+    $('extra').textContent='+'+String(frames[frame].end-firstRecord(logo.start)).padStart(2,'0')+' VMs';
+    $('grand').textContent=fmt(frames[frame].end)+' VMs';
+    return;
   }
   source.putImageData(image,0,0);
   ctx.imageSmoothingEnabled=false;
@@ -238,34 +302,40 @@ function inspect(cell){
   media.pause();
   selection=cell;
   const x=cell%W,y=Math.floor(cell/W);
-  const off=(current*pixels+cell)*stride;
-  const rgb='#'+Array.from(raw.subarray(off,off+3),v=>v.toString(16).padStart(2,'0')).join('').toUpperCase();
+  const off=latest[cell], start=origin[cell];
+  const rgb='#'+Array.from(image.data.subarray(4*cell,4*cell+3),v=>v.toString(16).padStart(2,'0')).join('').toUpperCase();
   const us = k => fmt(data.getUint32(off+k,true))+' µs';
   const box=$('outline');
   Object.assign(box.style,{left:x*100/W+'%',top:y*100/H+'%',width:100/W+'%',height:100/H+'%'});
   $('sample').style.background=rgb;
   $('position').textContent='Pixel ('+x+', '+y+')   '+rgb;
-  $('session').textContent=frames[current].run+'-'+current+'-'+cell;
+  $('session').textContent=start<0?(ending?'Unlit · no VM launched':'Initial black · no VM launched'):frames[start].run+'-'+start+'-'+cell;
   $('stats').replaceChildren();
-  for(const [name,value] of [
-    ['Host',film.hosts[raw[off+3]]],['Mode','Ephemeral'],['Summon',us(4)],
-    ['Guest Python',us(8)],['Teardown',us(12)],['Round trip',us(16)],['Frame work',(frames[current].work/1000).toFixed(3)+' s']
-  ]){
+  const stats=start<0?[]:[
+    ['Launched on',ending?'Logo frame '+(start-logo.start+1):'Frame '+(start+1)],
+    ['Host',film.hosts[raw[off+3]]],['Mode','Ephemeral'],
+    ['Summon',us(4)],['Guest Python',us(8)],['Teardown',us(12)],['Round trip',us(16)]
+  ];
+  for(const [name,value] of stats){
     const key=document.createElement('dt'), val=document.createElement('dd');
     key.textContent=name;val.textContent=value;
-    $('stats').append(key,val);
+    if(ending){
+      const group=document.createElement('div');
+      group.append(key,val);
+      $('stats').append(group);
+    }else $('stats').append(key,val);
   }
   box.hidden=false;
   $('inspector').hidden=false;
 }
 function render(i,t){
   if(current!==i){
-    current=i;
     clearPixel();
     drawMatrix(i);
 
-    $('launches').textContent=fmt((i+1)*pixels);
-    $('index').textContent=String(i+1).padStart(3,'0')+' / '+count;
+    $('launches').textContent=fmt(frames[i].end);
+    $('perFrame').textContent=fmt(frames[i].end-firstRecord(i));
+    $('index').textContent=String(Math.min(i+1,logo.start)).padStart(3,'0')+' / '+logo.start;
     seek.value=i;
     if(film.audio)bars($('spectrum'),film.spectrum[i],1,true);
   }
@@ -305,13 +375,13 @@ async function setup(){
   if(!film.audio)film.wave=Array(288).fill(18);
   const label=film.audio?'Play with sound':'Play';
   $('play').setAttribute('aria-label',label);
-  $('dimensions').textContent=W+' × '+H;
-  $('host').textContent=film.hosts.join(' + ');
+  $('host').textContent=film.hosts.join(' + ') || 'No launches';
+  document.querySelector('.explain').textContent=film.changed_pixels?
+    'One fresh VM per changed pixel.':'One fresh VM per pixel, every frame.';
   const seconds = Math.floor(film.elapsed/1000);
   $('capture').textContent=(seconds<60?(film.elapsed/1000).toFixed(1)+'s':Math.floor(seconds/60)+'m '+String(seconds%60).padStart(2,'0')+'s')+' capture';
-  $('perFrame').textContent=fmt(pixels);
   $('rate').textContent=fmt(Math.round(film.rate));
-  $('median').textContent=fmt(film.median);
+  $('median').textContent=film.median==null?'—':fmt(film.median);
   $('total').textContent='/ '+fmt(film.total);
   $('length').textContent=timecode(duration);
   seek.max=count-1;
@@ -321,7 +391,7 @@ async function setup(){
   film.receipts=null;
   const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
   const buffer=await new Response(stream).arrayBuffer();
-  if(buffer.byteLength!==stride*film.total) throw Error('Incomplete capture');
+  if(buffer.byteLength!==stride*film.total || frames[count-1].end!==film.total) throw Error('Incomplete capture');
   raw=new Uint8Array(buffer);
   data=new DataView(buffer);
   render(0,0);
@@ -354,7 +424,7 @@ async function setup(){
     if(delta===undefined && e.key!=='Enter')return;
     e.preventDefault();
     const from=selection<0?Math.floor(H/2)*W+Math.floor(W/2):selection;
-    inspect(Math.min(pixels-1,Math.max(0,from+(delta||0))));
+    inspect(Math.min(W*H-1,Math.max(0,from+(delta||0))));
   };
   $('close').onclick=clearPixel;
   document.addEventListener('keydown',e=>{

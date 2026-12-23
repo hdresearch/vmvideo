@@ -12,6 +12,35 @@ from vmvideo import pixels
 
 
 class RGBTests(unittest.TestCase):
+    def test_changes_are_local_to_a_cell_and_include_chroma_and_black(self):
+        black = bytes([16, 16, 128, 128, 128, 128])
+        white = bytes([235, 235, 128, 128, 128, 128])
+        chroma = bytes([235, 235, 129, 128, 128, 129])
+        left = bytes([235, 16, 129, 128, 128, 128])
+        clip = [black, white, white, chroma, left, black, black]
+        self.assertEqual([list(f.cells) for f in pixels.plan(clip)], [[0, 1]] * 7)
+        plan = pixels.plan(clip, changed_pixels=True)
+        self.assertEqual(
+            [list(f.cells) for f in plan], [[], [0, 1], [], [0, 1], [1], [0], []]
+        )
+        self.assertEqual(list(pixels.plan([left], changed_pixels=True)[0].cells), [0])
+
+    def test_logo_uses_one_vm_per_gold_cell_at_every_rate(self):
+        expected = [
+            y * 25 + x
+            for y, row in enumerate(pixels.MARK)
+            for x, bit in enumerate(row)
+            if bit == "#"
+        ]
+        self.assertEqual(len(expected), 63)
+        for length in (3, 10, 39, 156):
+            for changed in (False, True):
+                frames = pixels.plan([bytes(3)], changed, length)
+                self.assertEqual(len(frames), length + 1)
+                cells = [c for frame in frames[1:] for c in frame.cells]
+                self.assertEqual(sorted(cells), expected)
+                self.assertFalse(frames[-1].cells)
+
     def test_y4m(self):
         header = b"YUV4MPEG2 W2 H1 F12:1 Ip A1:1 C444 XCOLORRANGE=LIMITED\n"
         samples = bytes([16, 235, 128, 128, 128, 128])
@@ -47,7 +76,8 @@ class RGBTests(unittest.TestCase):
         router = Mock()
         router.post.side_effect = send
         data = bytes([16, 235, 128, 128, 128, 128])
-        frames = list(pixels.capture(router, [data] * 3, first=1, workers=1, rate=1000))
+        plan = pixels.plan([data] * 3)
+        frames = list(pixels.capture(router, plan, first=1, workers=1, rate=1000))
         self.assertEqual([f["frame"] for f in frames], [1, 2])
         self.assertEqual(len(set(calls)), 4)
         for f in frames:
@@ -73,7 +103,9 @@ class RGBTests(unittest.TestCase):
     def test_no_automatic_retry_or_incomplete_frame(self):
         router = Mock()
         router.post.side_effect = httpx.TimeoutException("connection lost")
-        frames = pixels.capture(router, [bytes(3)], first=0, workers=1, rate=1)
+        frames = pixels.capture(
+            router, pixels.plan([bytes(3)]), first=0, workers=1, rate=1
+        )
         with self.assertRaisesRegex(RuntimeError, "transport"):
             next(frames)
         router.post.assert_called_once()

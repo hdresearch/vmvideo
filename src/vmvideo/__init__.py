@@ -1,1 +1,1 @@
-"""Render a video with one ephemeral Vers VM per pixel per frame."""
+"""Render video pixels and the Vers wordmark with ephemeral Linux microVMs."""
